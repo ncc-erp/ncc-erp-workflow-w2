@@ -33,7 +33,7 @@ namespace W2.WorkflowDefinitions
         private readonly IRepository<WorkflowCustomInputDefinition, Guid> _workflowCustomInputDefinitionRepository;
         private readonly IWorkflowPublisher _workflowPublisher;
         private readonly IRepository<W2Setting, Guid> _settingRepository;
-        private readonly IExternalResourceAppService _externalResourceAppService;
+        private readonly IExternalResourceService _externalResourceService;
         private readonly IUnitOfWorkManager _unitOfWorkManager;
 
         public WorkflowDefinitionAppService(
@@ -41,7 +41,7 @@ namespace W2.WorkflowDefinitions
             IRepository<WorkflowCustomInputDefinition, Guid> workflowCustomInputDefinitionRepository,
             IWorkflowPublisher workflowPublisher,
             IRepository<W2Setting, Guid> settingRepository,
-            IExternalResourceAppService externalResourceAppService,
+            IExternalResourceService externalResourceService,
             IUnitOfWorkManager unitOfWorkManager
         )
         {
@@ -49,7 +49,7 @@ namespace W2.WorkflowDefinitions
             _workflowCustomInputDefinitionRepository = workflowCustomInputDefinitionRepository;
             _workflowPublisher = workflowPublisher;
             _settingRepository = settingRepository;
-            _externalResourceAppService = externalResourceAppService;
+            _externalResourceService = externalResourceService;
             _unitOfWorkManager = unitOfWorkManager;
         }
 

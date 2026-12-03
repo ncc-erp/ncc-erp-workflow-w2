@@ -1,22 +1,21 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace W2.ExternalResources
 {
+    /// <summary>
+    /// Public HTTP API (/api/app/external-resource/*). Returns minimal DTOs only.
+    /// For internal use (activities, other services) inject <see cref="IExternalResourceService"/>.
+    /// </summary>
     public interface IExternalResourceAppService
     {
-        Task<List<UserInfoCacheItem>> GetAllUsersInfoAsync();
-        Task<List<TimesheetProjectItem>> GetCurrentUserProjectsAsync(string? email = null);
-        Task<List<TimesheetProjectItem>> GetUserProjectsFromApiAsync(string email);
-        Task RefreshAllUsersInfoAsync();
-        Task<List<TimesheetProjectItem>> GetUserProjectsWithRolePMFromApiAsync();
-        Task<List<OfficeInfo>> GetListOfOfficeAsync();
-        Task<OfficeInfo> GetUserBranchInfoAsync(string userEmail);
+        Task<List<UserLookupDto>> GetAllUsersInfoAsync();
+        Task<List<ReleaseDto>> GetGithubReleaseContentAsync();
+        Task<List<ProjectDto>> GetCurrentUserProjectsAsync(string? email = null);
+        Task<List<OfficeDto>> GetListOfOfficeAsync();
         Task<List<InputDefinitionTypeItemDto>> GetWorkflowInputDefinitionPropertyTypes();
-        Task<ProjectProjectItem> GetCurrentUserWorkingProjectAsync(string? email = null);
-        Task<TimesheetUserInfo> GetUserInfoByEmailAsync(string userEmail);
+        Task<ProjectDto> GetCurrentUserWorkingProjectAsync(string? email = null);
+        Task<UserBasicInfoDto> GetUserInfoByEmailAsync(string userEmail);
         Task<ExternalAuthUser> ExternalLogin(ExternalAuthDto externalAuth);
         string MezonAuthUrl();
         Task<ExternalAuthUser> MezonLogin(MezonAuthDto mezonAuth);

@@ -19,16 +19,16 @@ namespace W2.Scripting
 {
     public class CustomSignalJavaScriptHandler : INotificationHandler<EvaluatingJavaScriptExpression>, INotificationHandler<RenderingTypeScriptDefinitions>
     {
-        private readonly IExternalResourceAppService _externalResourceAppService;
+        private readonly IExternalResourceService _externalResourceService;
         private readonly ICurrentUser _currentUser;
         private readonly IConfiguration _configuration;
 
         public CustomSignalJavaScriptHandler(
-            IExternalResourceAppService externalResourceAppService,
+            IExternalResourceService externalResourceService,
             ICurrentUser currentUser,
             IConfiguration configuration)
         {
-            _externalResourceAppService = externalResourceAppService;
+            _externalResourceService = externalResourceService;
             _currentUser = currentUser;
             _configuration = configuration;
         }
@@ -70,13 +70,13 @@ namespace W2.Scripting
             };
             engine.SetValue("getCustomSignalUrlWithForm", getCustomSignalUrlWithForm);
 
-            var listOfOffices = await _externalResourceAppService.GetListOfOfficeAsync();
+            var listOfOffices = await _externalResourceService.GetListOfOfficeAsync();
 
-            var listOfProjects = await _externalResourceAppService.GetUserProjectsFromApiAsync(notification.ActivityExecutionContext.GetRequestUserVariable()?.Email);
+            var listOfProjects = await _externalResourceService.GetUserProjectsFromApiAsync(notification.ActivityExecutionContext.GetRequestUserVariable()?.Email);
 
             if (!string.IsNullOrEmpty(notification.ActivityExecutionContext.GetRequestUserVariable()?.TargetStaffEmail))
             {
-                listOfProjects = await _externalResourceAppService.GetUserProjectsFromApiAsync(notification.ActivityExecutionContext.GetRequestUserVariable()?.TargetStaffEmail);
+                listOfProjects = await _externalResourceService.GetUserProjectsFromApiAsync(notification.ActivityExecutionContext.GetRequestUserVariable()?.TargetStaffEmail);
             }
 
             Func<string, OfficeInfo> getOfficeInfo = officeCode =>
@@ -86,7 +86,7 @@ namespace W2.Scripting
 
             Func<string, TimesheetProjectItem> getProjectInfo = projectCode =>
             {
-                //var branchResult = await _externalResourceAppService.GetUserBranchInfoAsync(_currentUser.Email);
+                //var branchResult = await _externalResourceService.GetUserBranchInfoAsync(_currentUser.Email);
                 var project = listOfProjects.FirstOrDefault(x => x.Code.ToLower() == projectCode.ToLower());
                 return project ?? throw new Exception("User's not in any project");
                 //return project

@@ -1,21 +1,17 @@
-﻿using DotLiquid;
 using Google.Apis.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
-using System.Text;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Volo.Abp;
 using Volo.Abp.Caching;
@@ -24,66 +20,146 @@ using Volo.Abp.Guids;
 using Volo.Abp.Identity;
 using W2.Identity;
 using W2.Mezon;
-using W2.Settings;
 using W2.Utils;
 using W2.WorkflowDefinitions;
-using static IdentityServer4.Models.IdentityResources;
-using static Volo.Abp.Identity.Settings.IdentitySettingNames;
 
 namespace W2.ExternalResources
 {
+    /// <summary>
+    /// Public HTTP API: /api/app/external-resource/*.
+    /// Requires an authenticated user (except login endpoints) and only returns
+    /// minimal DTOs. Internal code must use <see cref="IExternalResourceService"/>.
+    /// </summary>
+    [Authorize]
     public class ExternalResourceAppService : W2AppService, IExternalResourceAppService
     {
+        private const string ReleaseCacheKey = "GithubReleaseContent";
+
         private readonly IConfiguration _configuration;
         private readonly HttpClient _httpClient;
         private readonly IdentityUserManager _userManager;
         private readonly SimpleGuidGenerator _simpleGuidGenerator;
-        private readonly IDistributedCache<AllUserInfoCacheItem> _userInfoCache;
-        private readonly IProjectClientApi _projectClient;
+        private readonly IExternalResourceService _externalResourceService;
         private readonly ITimesheetClientApi _timesheetClient;
-        private readonly IRepository<W2Setting, Guid> _settingRepository;
+        private readonly IDistributedCache<ReleaseCacheItem> _releaseCache;
         private readonly IRepository<W2CustomIdentityUser, Guid> _userRepository;
         private readonly ILogger<ExternalResourceAppService> _logger;
 
-        // private readonly IHrmClientApi _hrmClient;
-
-        //private readonly IHrmClientApi _hrmClient;
         public ExternalResourceAppService(
-            IDistributedCache<AllUserInfoCacheItem> userInfoCache,
             HttpClient httpClient,
-            // IHrmClientApi hrmClient,
-            IProjectClientApi projectClient,
+            IExternalResourceService externalResourceService,
             ITimesheetClientApi timesheetClient,
+            IDistributedCache<ReleaseCacheItem> releaseCache,
             IConfiguration configuration,
             IdentityUserManager userManager,
             ILogger<ExternalResourceAppService> logger,
-            IRepository<W2CustomIdentityUser, Guid> userRepository,
-            IRepository<W2Setting, Guid> settingRepository
+            IRepository<W2CustomIdentityUser, Guid> userRepository
             )
         {
-            _userInfoCache = userInfoCache;
-            _projectClient = projectClient;
-            _timesheetClient = timesheetClient;
             _httpClient = httpClient;
-            // _hrmClient = hrmClient;
+            _externalResourceService = externalResourceService;
+            _timesheetClient = timesheetClient;
+            _releaseCache = releaseCache;
             _configuration = configuration;
             _userManager = userManager;
             _simpleGuidGenerator = SimpleGuidGenerator.Instance;
             _userRepository = userRepository;
-            _settingRepository = settingRepository;
             _logger = logger;
         }
 
-
-        public async Task<List<UserInfoCacheItem>> GetAllUsersInfoAsync()
+        // GET /api/app/external-resource/users-info
+        public async Task<List<UserLookupDto>> GetAllUsersInfoAsync()
         {
-            return await _userInfoCache.GetOrAddAsync(
-                AllUserInfoCacheItem.CacheKey,
-                async () => await GetAllUsersInfoFromApiAsync()
-            );
+            var users = await _externalResourceService.GetAllUsersInfoAsync();
+            return users
+                .Select(x => new UserLookupDto { Name = x.Name, Email = x.Email })
+                .ToList();
         }
 
-        public async Task<List<ReleaseContent>> GetGithubReleaseContentAsync()
+        // GET /api/app/external-resource/github-release-content
+        public async Task<List<ReleaseDto>> GetGithubReleaseContentAsync()
+        {
+            var cached = await _releaseCache.GetOrAddAsync(
+                ReleaseCacheKey,
+                async () => await GetGithubReleaseContentFromApiAsync(),
+                () => new DistributedCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30)
+                }
+            );
+            return cached.ToList();
+        }
+
+        // GET /api/app/external-resource/current-user-projects?email=
+        public async Task<List<ProjectDto>> GetCurrentUserProjectsAsync(string email)
+        {
+            var targetEmail = await ResolveTargetEmailAsync(email);
+            var projects = await _externalResourceService.GetUserProjectsFromApiAsync(targetEmail);
+            return projects
+                .Select(x => new ProjectDto { Code = x.Code, Name = x.Name })
+                .ToList();
+        }
+
+        // GET /api/app/external-resource/of-office
+        public async Task<List<OfficeDto>> GetListOfOfficeAsync()
+        {
+            var offices = await _externalResourceService.GetListOfOfficeAsync();
+            return offices
+                .Select(x => new OfficeDto { Code = x.Code, DisplayName = x.DisplayName })
+                .ToList();
+        }
+
+        // GET /api/app/external-resource/current-user-working-project?email=
+        public async Task<ProjectDto> GetCurrentUserWorkingProjectAsync(string email)
+        {
+            var targetEmail = await ResolveTargetEmailAsync(email);
+            var project = await _externalResourceService.GetUserWorkingProjectAsync(targetEmail);
+            return project == null ? null : new ProjectDto { Code = project.Code, Name = project.Name };
+        }
+
+        // GET /api/app/external-resource/user-info-by-email?userEmail=
+        public async Task<UserBasicInfoDto> GetUserInfoByEmailAsync(string userEmail)
+        {
+            var targetEmail = await ResolveTargetEmailAsync(userEmail);
+            var info = await _externalResourceService.GetUserInfoByEmailAsync(targetEmail);
+            if (info == null)
+            {
+                return null;
+            }
+
+            return new UserBasicInfoDto
+            {
+                Email = info.Email,
+                FullName = info.FullName,
+                Branch = info.Branch
+            };
+        }
+
+        /// <summary>
+        /// Defaults to the current user. Another user's email is allowed (UI "Staff" field:
+        /// create a request on behalf of a colleague) but only if it is a known company user,
+        /// so this API cannot be used as an open proxy to Timesheet/Project.
+        /// </summary>
+        private async Task<string> ResolveTargetEmailAsync(string email)
+        {
+            var currentEmail = CurrentUser.Email;
+            if (string.IsNullOrWhiteSpace(email) ||
+                string.Equals(email.Trim(), currentEmail, StringComparison.OrdinalIgnoreCase))
+            {
+                return currentEmail;
+            }
+
+            var targetEmail = email.Trim();
+            var users = await _externalResourceService.GetAllUsersInfoAsync();
+            if (!users.Any(u => string.Equals(u.Email, targetEmail, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new UserFriendlyException("User not found.");
+            }
+
+            return targetEmail;
+        }
+
+        private async Task<ReleaseCacheItem> GetGithubReleaseContentFromApiAsync()
         {
             var urls = new[]
             {
@@ -91,7 +167,7 @@ namespace W2.ExternalResources
                 "https://api.github.com/repos/ncc-erp/ncc-erp-workflow-w2/releases"
             };
 
-            var allReleases = new List<ReleaseContent>();
+            var allReleases = new ReleaseCacheItem();
 
             foreach (var url in urls)
             {
@@ -111,110 +187,18 @@ namespace W2.ExternalResources
                 var releases = JsonConvert.DeserializeObject<List<ReleaseContent>>(responseContent);
                 if (releases != null)
                 {
-                    allReleases.AddRange(releases);
+                    allReleases.AddRange(releases.Select(r => new ReleaseDto
+                    {
+                        tag_name = r.tag_name,
+                        name = r.name,
+                        body = r.body,
+                        published_at = r.published_at,
+                        html_url = r.html_url
+                    }));
                 }
             }
 
             return allReleases;
-        }
-
-
-        public async Task<List<TimesheetProjectItem>> GetCurrentUserProjectsAsync(string email)
-        {
-            var userEmail = CurrentUser.Email;
-            if (!string.IsNullOrEmpty(email))
-            {
-                userEmail = email;
-            }
-
-            return await GetUserProjectsFromApiAsync(userEmail);
-        }
-
-        public async Task RefreshAllUsersInfoAsync()
-        {
-            await _userInfoCache.RefreshAsync(AllUserInfoCacheItem.CacheKey);
-        }
-
-        public async Task<List<TimesheetProjectItem>> GetUserProjectsWithRolePMFromApiAsync()
-        {
-            var response = await _timesheetClient.GetUserProjectAsync(CurrentUser.Email);
-            var projects = response.Result != null ? response.Result
-                .Where(x => x.PM.Any(p => p.EmailAddress == CurrentUser.Email))
-                .OrderBy(x => x.Name)
-                .ThenBy(x => x.Code)
-                .ToList() : new List<TimesheetProjectItem>();
-            return projects;
-        }
-
-        public async Task<List<OfficeInfo>> GetListOfOfficeAsync()
-        {
-            return await GetListOfOffice();
-        }
-
-        private async Task<List<OfficeInfo>> GetListOfOffice()
-        {
-            var setting = await _settingRepository.FirstOrDefaultAsync(setting => setting.Code == SettingCodeEnum.DIRECTOR);
-            var settingValue = setting.ValueObject;
-            List<OfficeInfo> officeInfoList = new List<OfficeInfo>();
-            settingValue.items.ForEach(item =>
-            {
-                officeInfoList.Add(new OfficeInfo
-                {
-                    Code = item.code,
-                    DisplayName = item.name,
-                    HeadOfOfficeEmail = item.email,
-                });
-            });
-            return officeInfoList;
-        }
-
-        private async Task<AllUserInfoCacheItem> GetAllUsersInfoFromApiAsync()
-        {
-            var response = await _projectClient.GetUsersAsync();
-            var users = response.Result != null ? response.Result
-                .OrderBy(x => x.Name)
-                .ThenBy(x => x.Email)
-                .ToList() : new List<UserInfoCacheItem>();
-
-            return new AllUserInfoCacheItem(users);
-        }
-
-        public async Task<List<TimesheetProjectItem>> GetUserProjectsFromApiAsync(string email)
-        {
-            var response = await _timesheetClient.GetUserProjectAsync(email);
-            var projects = response.Result != null ? response.Result
-                .OrderBy(x => x.Name)
-                .ThenBy(x => x.Code)
-                .ToList() : new List<TimesheetProjectItem>();
-
-            return projects;
-        }
-
-        public async Task<OfficeInfo> GetUserBranchInfoAsync(string email)
-        {
-            var response = await _timesheetClient.GetUserInfoByEmailAsync(email);
-            var officeList = await GetListOfOffice();
-            var office = officeList.FirstOrDefault(l => l.Code == response.Result.Branch);
-
-            return office;
-        }
-
-        public async Task<ProjectProjectItem> GetCurrentUserWorkingProjectAsync(string email)
-        {
-            var userEmail = CurrentUser.Email;
-            if (!string.IsNullOrEmpty(email))
-            {
-                userEmail = email;
-            }
-
-            var response = await _projectClient.GetUserProjectsAsync(userEmail);
-            return response.Result?.FirstOrDefault();
-        }
-
-        public async Task<TimesheetUserInfo> GetUserInfoByEmailAsync(string userEmail)
-        {
-            var response = await _timesheetClient.GetUserInfoByEmailAsync(userEmail);
-            return response.Result;
         }
 
         // google login
@@ -326,6 +310,7 @@ namespace W2.ExternalResources
             };
         }
 
+        [AllowAnonymous]
         public string MezonAuthUrl()
         {
             var host = $@"{_configuration["Authentication:Mezon:Domain"]}";
@@ -336,6 +321,7 @@ namespace W2.ExternalResources
             return auth_url;
         }
 
+        [AllowAnonymous]
         public async Task<ExternalAuthUser> MezonLogin(MezonAuthDto mezonAuth)
         {
             try

@@ -26,7 +26,7 @@ namespace W2.Activities
         Outcomes = new[] { OutcomeNames.Done, "Unexpected Error" })]
     public class SendEmailToMyBranchManager : CustomEmail
     {
-        private readonly IExternalResourceAppService _externalResourceAppService;
+        private readonly IExternalResourceService _externalResourceService;
 
         public SendEmailToMyBranchManager(ISmtpService smtpService,
             IOptions<SmtpOptions> options,
@@ -36,9 +36,9 @@ namespace W2.Activities
             IContentSerializer contentSerializer,
             IKomuAppService komuAppService,
             IWorkflowDefinitionAppService workflowDefinitionAppService,
-            IExternalResourceAppService externalResourceAppService) : base(smtpService, options, httpClientFactory, taskAppService, komuAppService, workflowDefinitionAppService, taskQueue, contentSerializer)
+            IExternalResourceService externalResourceService) : base(smtpService, options, httpClientFactory, taskAppService, komuAppService, workflowDefinitionAppService, taskQueue, contentSerializer)
         {
-            _externalResourceAppService = externalResourceAppService;
+            _externalResourceService = externalResourceService;
         }
 
         public new ICollection<string> Cc { get; set; }
@@ -52,7 +52,7 @@ namespace W2.Activities
             }
 
             var currentUser = context.GetRequestUserVariable();
-            var userProjectsResult = await _externalResourceAppService.GetUserBranchInfoAsync(currentUser.Email);
+            var userProjectsResult = await _externalResourceService.GetUserBranchInfoAsync(currentUser.Email);
             To.Add(userProjectsResult.HeadOfOfficeEmail);
 
             return await base.OnExecuteAsync(context);

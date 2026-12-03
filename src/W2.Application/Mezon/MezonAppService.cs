@@ -41,7 +41,7 @@ public class MezonAppService : W2AppService, IMezonAppService
     private readonly IWorkflowDefinitionStore _workflowDefinitionStore;
     private readonly IRepository<WorkflowCustomInputDefinition, Guid> _workflowCustomInputDefinitionRepository;
     private readonly IRepository<W2Setting, Guid> _settingRepository;
-    private readonly IExternalResourceAppService _externalResourceAppService;
+    private readonly IExternalResourceService _externalResourceService;
     private readonly IWorkflowLaunchpad _workflowLaunchpad;
     private readonly IUnitOfWorkManager _unitOfWorkManager;
     private readonly IRepository<WorkflowInstanceStarter, Guid> _instanceStarterRepository;
@@ -60,7 +60,7 @@ public class MezonAppService : W2AppService, IMezonAppService
         IWorkflowDefinitionStore workflowDefinitionStore,
         IRepository<WorkflowCustomInputDefinition, Guid> workflowCustomInputDefinitionRepository,
         IRepository<W2Setting, Guid> settingRepository,
-        IExternalResourceAppService externalResourceAppService,
+        IExternalResourceService externalResourceService,
         IRepository<W2CustomIdentityUser, Guid> userRepository,
         IHttpContextAccessor httpContextAccessor,
         IKomuAppService komuAppService,
@@ -73,7 +73,7 @@ public class MezonAppService : W2AppService, IMezonAppService
         _workflowDefinitionStore = workflowDefinitionStore;
         _workflowCustomInputDefinitionRepository = workflowCustomInputDefinitionRepository;
         _settingRepository = settingRepository;
-        _externalResourceAppService = externalResourceAppService;
+        _externalResourceService = externalResourceService;
         _workflowLaunchpad = workflowLaunchpad;
         _unitOfWorkManager = unitOfWorkManager;
         _instanceStarterRepository = instanceStarterRepository;
@@ -199,7 +199,7 @@ public class MezonAppService : W2AppService, IMezonAppService
             throw new UserFriendlyException(L["Exception:EmailNotFound"]);
         }
 
-        var projects = await _externalResourceAppService.GetUserProjectsFromApiAsync(email);
+        var projects = await _externalResourceService.GetUserProjectsFromApiAsync(email);
         var listProjectsDto = new List<OptionDto>();
         foreach (var project in projects)
         {

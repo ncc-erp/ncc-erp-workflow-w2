@@ -21,7 +21,7 @@ namespace W2.Activities
     {
         private readonly ICurrentUser _currentUser;
         private readonly IProjectClientApi _projectClientApi;
-        private readonly IExternalResourceAppService _externalResourceAppService;
+        private readonly IExternalResourceService _externalResourceService;
 
         [ActivityInput(Hint = "User's assigned.", SupportedSyntaxes = new string[] { "JavaScript", "Liquid" })]
         public object? User { get; set; }
@@ -29,11 +29,11 @@ namespace W2.Activities
 
         public AssignTask(ICurrentUser currentUser,
             IProjectClientApi projectClientApi,
-            IExternalResourceAppService externalResourceAppService)
+            IExternalResourceService externalResourceService)
         {
             _currentUser = currentUser;
             _projectClientApi = projectClientApi;
-            _externalResourceAppService = externalResourceAppService;
+            _externalResourceService = externalResourceService;
         }
 
         protected async override ValueTask<IActivityExecutionResult> OnExecuteAsync(ActivityExecutionContext context)

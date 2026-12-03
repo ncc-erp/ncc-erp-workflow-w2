@@ -24,17 +24,17 @@ namespace W2.Activities
     {
         private readonly ICurrentUser _currentUser;
         private readonly IProjectClientApi _projectClientApi;
-        private readonly IExternalResourceAppService _externalResourceAppService;
+        private readonly IExternalResourceService _externalResourceService;
         private readonly IRepository<W2Setting, Guid> _settingRepository;
 
         public SetRequestUserVariable(ICurrentUser currentUser,
             IProjectClientApi projectClientApi,
-            IExternalResourceAppService externalResourceAppService,
+            IExternalResourceService externalResourceService,
             IRepository<W2Setting, Guid> settingRepository)
         {
             _currentUser = currentUser;
             _projectClientApi = projectClientApi;
-            _externalResourceAppService = externalResourceAppService;
+            _externalResourceService = externalResourceService;
             _settingRepository = settingRepository;
         }
 
@@ -70,7 +70,7 @@ namespace W2.Activities
 
             // set project
             // set branch info
-            var branchResult = await _externalResourceAppService.GetUserBranchInfoAsync(_currentUser.Email);
+            var branchResult = await _externalResourceService.GetUserBranchInfoAsync(_currentUser.Email);
             //To.Add(branchResult.HeadOfOfficeEmail);
             // set PM
             var userProjectsResult = await _projectClientApi.GetUserProjectsAsync(_currentUser.Email);

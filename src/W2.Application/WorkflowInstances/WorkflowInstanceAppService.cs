@@ -68,7 +68,7 @@ namespace W2.WorkflowInstances
         private readonly IDataFilter _dataFilter;
         private readonly ICurrentUser _currentUser;
         private readonly IRepository<WorkflowCustomInputDefinition, Guid> _workflowCustomInputDefinitionRepository;
-        private readonly IExternalResourceAppService _externalResourceAppService;
+        private readonly IExternalResourceService _externalResourceService;
         private readonly IKomuAppService _komuAppService;
         private readonly IWebhookSender _webhookSender;
         public WorkflowInstanceAppService(IWorkflowLaunchpad workflowLaunchpad,
@@ -91,7 +91,7 @@ namespace W2.WorkflowInstances
             IDataFilter dataFilter,
             ICurrentUser currentUser,
             IRepository<WorkflowCustomInputDefinition, Guid> workflowCustomInputDefinitionRepository,
-            IExternalResourceAppService externalResourceAppService,
+            IExternalResourceService externalResourceService,
             IKomuAppService komuAppService,
             IWebhookSender webhookSender
             )
@@ -116,7 +116,7 @@ namespace W2.WorkflowInstances
             _dataFilter = dataFilter;
             _currentUser = currentUser;
             _workflowCustomInputDefinitionRepository = workflowCustomInputDefinitionRepository;
-            _externalResourceAppService = externalResourceAppService;
+            _externalResourceService = externalResourceService;
             _komuAppService = komuAppService;
             _webhookSender = webhookSender;
         }
@@ -924,7 +924,7 @@ namespace W2.WorkflowInstances
 
                 var requestIndentityUser = await _userRepository.FindAsync((Guid)workflowInstanceStarter.CreatorId);
 
-                var branchResult = await _externalResourceAppService.GetUserBranchInfoAsync(requestIndentityUser.Email);
+                var branchResult = await _externalResourceService.GetUserBranchInfoAsync(requestIndentityUser.Email);
 
                 requestUserFormat.Add("id", requestIndentityUser?.Id);
                 requestUserFormat.Add("email", requestIndentityUser?.Email);

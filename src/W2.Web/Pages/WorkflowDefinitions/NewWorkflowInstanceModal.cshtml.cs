@@ -18,18 +18,18 @@ namespace W2.Web.Pages.WorkflowDefinitions
     public class NewWorkflowInstanceModalModel : W2PageModel
     {
         private readonly IWorkflowInstanceAppService _workflowInstanceAppService;
-        private readonly IExternalResourceAppService _externalResourceAppService;
+        private readonly IExternalResourceService _externalResourceService;
         private readonly IWorkflowDefinitionAppService _workflowDefinitionAppService;
         private readonly ILogger<NewWorkflowInstanceModalModel> _logger;
 
         public NewWorkflowInstanceModalModel(IWorkflowInstanceAppService workflowInstanceAppService, 
-            IExternalResourceAppService externalResourceAppService,
+            IExternalResourceService externalResourceService,
             IWorkflowDefinitionAppService workflowDefinitionAppService,
             ILogger<NewWorkflowInstanceModalModel> logger)
         {
             _workflowDefinitionAppService = workflowDefinitionAppService;
             _workflowInstanceAppService = workflowInstanceAppService;
-            _externalResourceAppService = externalResourceAppService;
+            _externalResourceService = externalResourceService;
             _logger = logger;
         }
 
@@ -51,8 +51,8 @@ namespace W2.Web.Pages.WorkflowDefinitions
         {
             WorkflowDefinitionSummaryDto = await _workflowDefinitionAppService.GetByDefinitionIdAsync(WorkflowDefinitionId);
 
-            CurrentOffice = await _externalResourceAppService.GetUserBranchInfoAsync(CurrentUser.Email);
-            CurrentProject = await _externalResourceAppService.GetCurrentUserWorkingProjectAsync();
+            CurrentOffice = await _externalResourceService.GetUserBranchInfoAsync(CurrentUser.Email);
+            CurrentProject = await _externalResourceService.GetUserWorkingProjectAsync(CurrentUser.Email);
 
             PropertyDefinitionViewModels = JsonConvert.DeserializeObject<List<WorkflowCustomInputPropertyDefinitionViewModel>>(PropertiesDefinitionJson);
             foreach (var propertyDefinition in PropertyDefinitionViewModels)
@@ -62,7 +62,7 @@ namespace W2.Web.Pages.WorkflowDefinitions
 
             if (PropertyDefinitionViewModels.Any(x => x.Type == WorkflowInputDefinitionProperyType.UserList))
             {
-                var users = await _externalResourceAppService.GetAllUsersInfoAsync();
+                var users = await _externalResourceService.GetAllUsersInfoAsync();
                 UserSelectListItems = users
                     .Select(x => new SelectListItem
                     {
@@ -74,7 +74,7 @@ namespace W2.Web.Pages.WorkflowDefinitions
             
             if (PropertyDefinitionViewModels.Any(x => x.Type == WorkflowInputDefinitionProperyType.MyProject))
             {
-                var projects = await _externalResourceAppService.GetCurrentUserProjectsAsync();
+                var projects = await _externalResourceService.GetUserProjectsFromApiAsync(CurrentUser.Email);
                 ProjectSelectListItems = projects
                     .Select(x => new SelectListItem
                     {
@@ -87,7 +87,7 @@ namespace W2.Web.Pages.WorkflowDefinitions
 
             if (PropertyDefinitionViewModels.Any(x => x.Type == WorkflowInputDefinitionProperyType.MyPMProject))
             {
-                var projects = await _externalResourceAppService.GetUserProjectsWithRolePMFromApiAsync();
+                var projects = await _externalResourceService.GetUserProjectsWithRolePMAsync(CurrentUser.Email);
                 ProjectSelectListItems = projects
                     .Select(x => new SelectListItem
                     {
@@ -100,7 +100,7 @@ namespace W2.Web.Pages.WorkflowDefinitions
 
             if (PropertyDefinitionViewModels.Any(x => x.Type == WorkflowInputDefinitionProperyType.OfficeList))
             {
-                var offices = await _externalResourceAppService.GetListOfOfficeAsync();
+                var offices = await _externalResourceService.GetListOfOfficeAsync();
                 OfficeSelectListItems = offices
                     .Select(x => new SelectListItem
                     {
