@@ -21,7 +21,7 @@ public class PermissionHandler : AuthorizationHandler<PermissionRequirement>
             .Select(x => x.Value)
             .ToList();
 
-        if (permissions.Contains(requirement.Permission))
+        if (requirement.Permissions.Any(permissions.Contains))
         {
             context.Succeed(requirement);
         }
