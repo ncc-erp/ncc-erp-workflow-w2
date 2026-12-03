@@ -18,7 +18,7 @@ using W2.Users;
 namespace W2.Roles
 {
     [Route("api/app/roles")]
-    //[Authorize]
+    [Authorize]
     public class RoleAppService : W2AppService, IRoleAppService
     {
         private readonly IRepository<W2CustomIdentityRole, Guid> _roleRepository;
@@ -33,8 +33,9 @@ namespace W2.Roles
             _permissionRepository = permissionRepository;
         }
 
+        // Used by Roles and User management screens.
         [HttpGet]
-        [AllowAnonymous]
+        [RequirePermission(W2ApiPermissions.ViewListRoles, W2ApiPermissions.ViewListUsers)]
         public async Task<ListResultDto<RoleDto>> GetRolesAsync()
         {
             var query = await _roleRepository.GetQueryableAsync();
@@ -157,8 +158,12 @@ namespace W2.Roles
             return roleDetailDto;
         }
 
+        // Used by Roles, Permissions and User management screens.
         [HttpGet("permissions")]
-        [AllowAnonymous]
+        [RequirePermission(
+            W2ApiPermissions.ViewListRoles,
+            W2ApiPermissions.ViewListPermissions,
+            W2ApiPermissions.ViewListUsers)]
         public async Task<List<PermissionDetailDto>> GetPermissionsAsync()
         {
             var allPermissions = await _permissionRepository.GetListAsync();
