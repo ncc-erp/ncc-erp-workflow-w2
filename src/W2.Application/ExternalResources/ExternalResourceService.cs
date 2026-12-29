@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Volo.Abp.Caching;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Domain.Repositories;
+using Volo.Abp.Uow;
 using W2.Settings;
 
 namespace W2.ExternalResources
@@ -15,17 +16,20 @@ namespace W2.ExternalResources
         private readonly IProjectClientApi _projectClient;
         private readonly ITimesheetClientApi _timesheetClient;
         private readonly IRepository<W2Setting, Guid> _settingRepository;
+        private readonly IUnitOfWorkManager _unitOfWorkManager;
 
         public ExternalResourceService(
             IDistributedCache<AllUserInfoCacheItem> userInfoCache,
             IProjectClientApi projectClient,
             ITimesheetClientApi timesheetClient,
-            IRepository<W2Setting, Guid> settingRepository)
+            IRepository<W2Setting, Guid> settingRepository,
+            IUnitOfWorkManager unitOfWorkManager)
         {
             _userInfoCache = userInfoCache;
             _projectClient = projectClient;
             _timesheetClient = timesheetClient;
             _settingRepository = settingRepository;
+            _unitOfWorkManager = unitOfWorkManager;
         }
 
         public async Task<List<UserInfoCacheItem>> GetAllUsersInfoAsync()
@@ -66,10 +70,19 @@ namespace W2.ExternalResources
 
         public async Task<List<OfficeInfo>> GetListOfOfficeAsync()
         {
+            // Ensure a fresh UnitOfWork when called from background/Quartz scopes (e.g. Elsa timers)
+            using var uow = _unitOfWorkManager.Begin(requiresNew: true, isTransactional: false);
             var setting = await _settingRepository.FirstOrDefaultAsync(setting => setting.Code == SettingCodeEnum.DIRECTOR);
-            var settingValue = setting.ValueObject;
+            await uow.CompleteAsync();
+
             var officeInfoList = new List<OfficeInfo>();
-            settingValue.items.ForEach(item =>
+            var items = setting?.ValueObject?.items;
+            if (items == null)
+            {
+                return officeInfoList;
+            }
+
+            items.ForEach(item =>
             {
                 officeInfoList.Add(new OfficeInfo
                 {

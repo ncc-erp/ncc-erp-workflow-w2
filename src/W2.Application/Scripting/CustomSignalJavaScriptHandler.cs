@@ -1,4 +1,4 @@
-﻿using Elsa.Activities.Http.Contracts;
+using Elsa.Activities.Http.Contracts;
 using Elsa.Activities.Signaling.Extensions;
 using Elsa.Scripting.JavaScript.Events;
 using Elsa.Scripting.JavaScript.Messages;
@@ -33,7 +33,7 @@ namespace W2.Scripting
             _configuration = configuration;
         }
 
-        public async Task Handle(EvaluatingJavaScriptExpression notification, CancellationToken cancellationToken)
+        public Task Handle(EvaluatingJavaScriptExpression notification, CancellationToken cancellationToken)
         {
             var absoluteUrlProvider = notification.ActivityExecutionContext.GetService<IAbsoluteUrlProvider>();
 
@@ -70,23 +70,25 @@ namespace W2.Scripting
             };
             engine.SetValue("getCustomSignalUrlWithForm", getCustomSignalUrlWithForm);
 
-            var listOfOffices = await _externalResourceService.GetListOfOfficeAsync();
-
-            var listOfProjects = await _externalResourceService.GetUserProjectsFromApiAsync(notification.ActivityExecutionContext.GetRequestUserVariable()?.Email);
-
-            if (!string.IsNullOrEmpty(notification.ActivityExecutionContext.GetRequestUserVariable()?.TargetStaffEmail))
-            {
-                listOfProjects = await _externalResourceService.GetUserProjectsFromApiAsync(notification.ActivityExecutionContext.GetRequestUserVariable()?.TargetStaffEmail);
-            }
+            List<OfficeInfo> listOfOffices = null;
+            List<TimesheetProjectItem> listOfProjects = null;
 
             Func<string, OfficeInfo> getOfficeInfo = officeCode =>
             {
+                listOfOffices ??= _externalResourceService.GetListOfOfficeAsync().GetAwaiter().GetResult();
                 return listOfOffices.FirstOrDefault(x => x.Code == officeCode);
             };
 
             Func<string, TimesheetProjectItem> getProjectInfo = projectCode =>
             {
-                //var branchResult = await _externalResourceService.GetUserBranchInfoAsync(_currentUser.Email);
+                if (listOfProjects == null)
+                {
+                    var requestUser = notification.ActivityExecutionContext.GetRequestUserVariable();
+                    var targetEmail = !string.IsNullOrEmpty(requestUser?.TargetStaffEmail)
+                        ? requestUser.TargetStaffEmail
+                        : requestUser?.Email;
+                    listOfProjects = _externalResourceService.GetUserProjectsFromApiAsync(targetEmail).GetAwaiter().GetResult();
+                }
                 var project = listOfProjects.FirstOrDefault(x => x.Code.ToLower() == projectCode.ToLower());
                 return project ?? throw new Exception("User's not in any project");
                 //return project
@@ -119,6 +121,8 @@ namespace W2.Scripting
             engine.SetValue("getRequestUser", getRequestUser);
 
             engine.SetValue("workflowInstanceVariableNames", new WorkflowInstanceVariableNames());
+
+            return Task.CompletedTask;
         }
 
         public Task Handle(RenderingTypeScriptDefinitions notification, CancellationToken cancellationToken)
